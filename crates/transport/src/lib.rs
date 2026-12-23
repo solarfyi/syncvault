@@ -1,5 +1,7 @@
 use anyhow::{Context, Result};
+use std::path::Path;
 pub mod file;
+pub mod identity;
 pub mod message;
 use iroh::{
   Endpoint,
@@ -8,12 +10,16 @@ use iroh::{
 
 pub use iroh::EndpointId;
 
+use crate::identity::load_or_create_identity;
+
 const ALPN: &[u8] = b"syncvault/1";
 
-pub async fn bind() -> Result<Endpoint> {
+pub async fn bind(key_file: &Path) -> Result<Endpoint> {
+  let key = load_or_create_identity(key_file)?;
   Ok(
     Endpoint::builder(presets::N0)
       .alpns(vec![ALPN.to_vec()])
+      .secret_key(key)
       .bind()
       .await?,
   )

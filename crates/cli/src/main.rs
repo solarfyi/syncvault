@@ -9,7 +9,9 @@ use transport::{
 
 #[tokio::main]
 async fn main() -> Result<()> {
-  let endpoint = bind().await?;
+  let key_path = std::env::var("SYNCVAULT_KEY_FILE").unwrap_or_else(|_| "./key".to_owned());
+  let key_file = Path::new(&key_path);
+  let endpoint = bind(key_file).await?;
 
   if let Some(id) = std::env::args().nth(1) {
     let peer: EndpointId = id.parse()?;
@@ -115,6 +117,21 @@ async fn main() -> Result<()> {
     tokio::fs::create_dir_all(Path::new("./downloads")).await?;
 
     let dest = Path::new("./downloads").join(name);
+
+    if dest.exists() {
+      send_message(
+        &mut send_stream,
+        &Message::FileReject {
+          reason: "file already exists on host".into(),
+        },
+      )
+      .await?;
+
+      conn.closed().await;
+      endpoint.close().await;
+
+      return Ok(());
+    }
 
     loop {
       perm_buf.clear();
