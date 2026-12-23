@@ -1,10 +1,9 @@
-use std::path::Path;
-
-use anyhow::{Result, bail};
+use anyhow::{Context, Result, bail};
 use protocol::{Message, PROTOCOL_VERSION, validate_hello};
+use std::path::Path;
 use transport::{
   EndpointId, accept, bind, connect,
-  file::create_file_offer,
+  file::{create_file_offer, hash_file, receive_file, send_file, validate_filename},
   message::{receive_message, send_message},
 };
 
@@ -31,19 +30,27 @@ async fn main() -> Result<()> {
 
     println!("device: {}", validate_hello(resp)?);
 
-    if let Some(file) = std::env::args().nth(2) {
-      let path = Path::new(&file);
+    let arg = std::env::args().nth(2).context("No file provided")?;
+    let path = Path::new(&arg);
 
-      let offer = create_file_offer(path)?;
-      send_message(&mut send_stream, &offer).await?;
-    } else {
-      bail!("no file provided")
-    }
+    let offer = create_file_offer(path)?;
+    send_message(&mut send_stream, &offer).await?;
 
     let file_resp = receive_message(&mut recv_stream).await?;
 
     match file_resp {
-      Message::FileAccept => println!("file accpeted"),
+      Message::FileAccept => {
+        println!("file accpeted");
+        send_file(&mut send_stream, path).await?;
+        println!("file data sent");
+        let file_complete = receive_message(&mut recv_stream).await?;
+
+        match file_complete {
+          Message::FileComplete => println!("file successfully sent"),
+          Message::Error { message: e } => println!("file send unsuccessfull, error: {e}"),
+          _ => bail!("incompatible message type"),
+        }
+      }
       Message::FileReject { reason: r } => println!("file rejected for reason: {r}"),
       _ => bail!("incompatible message type"),
     }
@@ -73,7 +80,7 @@ async fn main() -> Result<()> {
 
     let file = receive_message(&mut recv_stream).await?;
 
-    match file {
+    let (name, size, hash) = match file {
       Message::FileOffer {
         name: n,
         size: s,
@@ -82,12 +89,32 @@ async fn main() -> Result<()> {
         println!("===| FileOffer: {n} |===");
         println!("size: {s}");
         println!("hash: {h:?}");
+        (n, s, h)
       }
       _ => bail!("incompatible message type"),
-    }
+    };
 
     println!("Accept file? (y/n)");
     let mut perm_buf: String = "".into();
+
+    if let Err(err) = validate_filename(&name) {
+      send_message(
+        &mut send_stream,
+        &Message::FileReject {
+          reason: err.to_string(),
+        },
+      )
+      .await?;
+
+      conn.closed().await;
+      endpoint.close().await;
+
+      return Ok(());
+    }
+
+    tokio::fs::create_dir_all(Path::new("./downloads")).await?;
+
+    let dest = Path::new("./downloads").join(name);
 
     loop {
       perm_buf.clear();
@@ -95,6 +122,19 @@ async fn main() -> Result<()> {
 
       if perm_buf.to_ascii_lowercase().trim() == "y" {
         send_message(&mut send_stream, &Message::FileAccept).await?;
+        receive_file(&mut recv_stream, &dest, size).await?;
+        if hash_file(&dest)? == hash {
+          send_message(&mut send_stream, &Message::FileComplete).await?;
+        } else {
+          tokio::fs::remove_file(dest).await?;
+          send_message(
+            &mut send_stream,
+            &Message::Error {
+              message: "file hash didn't match".into(),
+            },
+          )
+          .await?;
+        }
         break;
       } else if perm_buf.to_ascii_lowercase().trim() == "n" {
         send_message(

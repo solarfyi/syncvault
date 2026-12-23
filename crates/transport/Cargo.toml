@@ -8,3 +8,4 @@ anyhow = "1.0.105"
 blake3 = "1.8.9"
 iroh = "1.7"
 protocol = { version = "0.1.0", path = "../protocol" }
+tokio = { version = "1.55.0", features = ["fs", "io-util"] }

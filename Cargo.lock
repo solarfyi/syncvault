@@ -3083,6 +3083,7 @@ dependencies = [
  "blake3",
  "iroh",
  "protocol",
+ "tokio",
 ]
 
 [[package]]
