@@ -1,12 +1,13 @@
-use anyhow::{Context, Result};
-use std::path::Path;
 pub mod file;
 pub mod identity;
 pub mod message;
+pub mod peers;
+use anyhow::{Context, Result};
 use iroh::{
   Endpoint,
   endpoint::{Connection, presets},
 };
+use std::path::Path;
 
 pub use iroh::EndpointId;
 

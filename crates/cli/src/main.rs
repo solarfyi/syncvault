@@ -1,10 +1,11 @@
-use anyhow::{Context, Result, bail};
+use anyhow::{Context, Ok, Result, bail};
 use protocol::{Message, PROTOCOL_VERSION, validate_hello};
 use std::path::Path;
 use transport::{
   EndpointId, accept, bind, connect,
   file::{create_file_offer, hash_file, receive_file, send_file, validate_filename},
   message::{receive_message, send_message},
+  peers::PeerStore,
 };
 
 #[tokio::main]
@@ -65,7 +66,30 @@ async fn main() -> Result<()> {
     println!("Waiting for connection...");
 
     let conn = accept(&endpoint).await?;
-    println!("Peer connected!");
+    let remote_id = conn.remote_id();
+    println!("Peer connected with key: {}", remote_id);
+
+    let peers_path = Path::new("./peers.json");
+    let mut peers = PeerStore::load(peers_path)?;
+
+    let mut peer_perm_buf: String = "".into();
+
+    if !peers.is_trusted(remote_id) {
+      println!("Do you want to trust device: {remote_id} (y/n) ");
+
+      peer_perm_buf.clear();
+      let _ = std::io::stdin().read_line(&mut peer_perm_buf)?;
+
+      if peer_perm_buf.to_ascii_lowercase().trim() == "y" {
+        peers.trust_peer(remote_id);
+        peers.save(peers_path)?;
+      } else {
+        conn.close(1u8.into(), b"Id not trusted");
+        endpoint.close().await;
+
+        return Ok(());
+      }
+    }
 
     let (mut send_stream, mut recv_stream) = conn.accept_bi().await?;
 
