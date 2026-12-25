@@ -55,7 +55,7 @@ pub fn create_file_offer(path: &Path) -> anyhow::Result<Message> {
 pub async fn send_file(stream: &mut SendStream, path: &Path) -> anyhow::Result<()> {
   let mut file = tokio::fs::File::open(path).await?;
 
-  let mut buf: [u8; 65536] = [0; 65536];
+  let mut buf = vec![0u8; 65_536];
 
   loop {
     let n = file.read(&mut buf).await?;
@@ -74,7 +74,7 @@ pub async fn receive_file(stream: &mut RecvStream, path: &Path, size: u64) -> an
     .open(path)
     .await?;
 
-  let mut buf: [u8; 65536] = [0; 65536];
+  let mut buf = vec![0u8; 65_536];
 
   let mut remaining = size;
 

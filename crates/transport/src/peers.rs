@@ -38,4 +38,8 @@ impl PeerStore {
   pub fn is_trusted(&self, id: EndpointId) -> bool {
     self.peers.contains(&id.to_string())
   }
+
+  pub fn list_peers(&self) -> &HashSet<String> {
+    &self.peers
+  }
 }

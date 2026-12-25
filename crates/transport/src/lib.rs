@@ -2,16 +2,14 @@ pub mod file;
 pub mod identity;
 pub mod message;
 pub mod peers;
+use crate::identity::load_or_create_identity;
 use anyhow::{Context, Result};
-use iroh::{
-  Endpoint,
-  endpoint::{Connection, presets},
+use iroh::endpoint::presets;
+pub use iroh::{
+  endpoint::Connection,
+  {Endpoint, EndpointId},
 };
 use std::path::Path;
-
-pub use iroh::EndpointId;
-
-use crate::identity::load_or_create_identity;
 
 const ALPN: &[u8] = b"syncvault/1";
 
